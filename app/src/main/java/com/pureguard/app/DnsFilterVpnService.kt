@@ -70,20 +70,39 @@ class DnsFilterVpnService : VpnService() {
     }
 
     private fun forwardDns(query: ByteArray, length: Int): ByteArray {
-        var socket: DatagramSocket? = null
-        return try {
-            socket = DatagramSocket()
-            protect(socket)
-            socket.soTimeout = 4000
-            val server = InetAddress.getByName("1.1.1.1")
-            socket.send(DatagramPacket(query, length, server, 53))
-            val buffer = ByteArray(4096)
-            val response = DatagramPacket(buffer, buffer.size)
-            socket.receive(response)
-            buffer.copyOf(response.length)
-        } catch (_: Exception) {
-            makeDnsResponse(query, length, blocked = true)
-        } finally { socket?.close() }
+        val upstreams = listOf("1.1.1.1", "8.8.8.8")
+        for (upstream in upstreams) {
+            var socket: DatagramSocket? = null
+            try {
+                socket = DatagramSocket()
+                protect(socket)
+                socket.soTimeout = 4000
+                val server = InetAddress.getByName(upstream)
+                socket.send(DatagramPacket(query, length, server, 53))
+                val buffer = ByteArray(4096)
+                val response = DatagramPacket(buffer, buffer.size)
+                socket.receive(response)
+                if (response.length >= 12) return buffer.copyOf(response.length)
+            } catch (_: Exception) {
+                // Try the next resolver before returning a DNS failure.
+            } finally {
+                socket?.close()
+            }
+        }
+        // Do not falsely classify every website as blocked if upstream DNS is unavailable.
+        return makeDnsServFail(query, length)
+    }
+
+    private fun makeDnsServFail(query: ByteArray, length: Int): ByteArray {
+        val response = query.copyOf(length)
+        if (length >= 12) {
+            response[2] = 0x81.toByte() // QR + preserve RD
+            response[3] = 0x82.toByte() // SERVFAIL (rcode 2)
+            response[6] = 0; response[7] = 0
+            response[8] = 0; response[9] = 0
+            response[10] = 0; response[11] = 0
+        }
+        return response
     }
 
     private fun notification(): Notification {

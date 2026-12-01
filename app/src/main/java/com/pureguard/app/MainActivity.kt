@@ -76,6 +76,21 @@ private fun PureGuardScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val blocklistImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Unable to read the selected file")
+                val parsed = DomainStore.parseBlocklist(text)
+                val added = DomainStore.addAll(context, parsed)
+                refresh++
+                message = "Imported $added new domains (${parsed.size} valid entries found)."
+            } catch (e: Exception) {
+                message = "Import failed. Choose a readable text or hosts file."
+            }
+        }
+    }
+
     val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             context.startForegroundService(Intent(context, DnsFilterVpnService::class.java))
@@ -183,6 +198,13 @@ private fun PureGuardScreen() {
                                     }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add to blocklist")
                                     }
+                                    OutlinedButton(
+                                        onClick = { blocklistImport.launch(arrayOf("text/plain", "text/*", "application/octet-stream")) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Import blocklist from .txt / hosts file")
+                                    }
+                                    Text("Import accepts one domain per line or hosts-file rows such as 0.0.0.0 example.com. Entries are stored locally.", color = Color.Gray, fontSize = 12.sp)
                                     Text(message, color = Muted, fontSize = 12.sp)
                                 }
                             }
@@ -206,7 +228,7 @@ private fun PureGuardScreen() {
                         }
                         item {
                             Text("Starter list (${domainSnapshot.size - customSnapshot.size})", fontWeight = FontWeight.Bold, color = Ink)
-                            Text("The included list is small for demonstration. A maintained adult-domain feed will be added in a later build.", color = Color.Gray, fontSize = 12.sp)
+                            Text("The included list is small. You can import a trusted adult-domain list from a text/hosts file; review its source and license before importing.", color = Color.Gray, fontSize = 12.sp)
                         }
                     }
                     Page.RECOVERY -> {

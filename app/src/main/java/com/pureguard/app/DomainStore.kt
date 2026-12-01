@@ -39,6 +39,45 @@ object DomainStore {
         prefs.edit().putStringSet(KEY_DOMAINS, current).apply()
     }
 
+
+    fun addAll(context: Context, domains: Iterable<String>): Int {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val current = prefs.getStringSet(KEY_DOMAINS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        var added = 0
+        domains.forEach { raw ->
+            val normalized = normalize(raw)
+            if (isValidDomain(normalized) && normalized !in current && normalized !in builtIn) {
+                current.add(normalized)
+                added++
+            }
+        }
+        prefs.edit().putStringSet(KEY_DOMAINS, current).apply()
+        return added
+    }
+
+    /**
+     * Accepts plain domain lists and hosts-file rows (e.g. 0.0.0.0 domain.tld).
+     * Comments and IP addresses are ignored.
+     */
+    fun parseBlocklist(text: String): Set<String> {
+        val result = linkedSetOf<String>()
+        text.lineSequence().forEach { line ->
+            val clean = line.substringBefore('#').trim()
+            if (clean.isEmpty()) return@forEach
+            val fields = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val candidate = when {
+                fields.size >= 2 && (fields[0] == "0.0.0.0" || fields[0] == "127.0.0.1" || fields[0] == "::") -> fields[1]
+                fields.size == 1 -> fields[0]
+                else -> return@forEach
+            }
+            val normalized = normalize(candidate)
+            if (isValidDomain(normalized) && normalized != "localhost" && !normalized.endsWith(".localhost")) {
+                result.add(normalized)
+            }
+        }
+        return result
+    }
+
     fun isValidDomain(domain: String): Boolean {
         if (domain.length !in 3..253 || !domain.contains('.')) return false
         if (domain.any { it.isWhitespace() || it == '/' || it == ':' }) return false
