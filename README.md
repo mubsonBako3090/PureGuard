@@ -5,13 +5,13 @@ PureGuard is an Android Kotlin/Jetpack Compose project intended to be built from
 ## Updated in this project
 - Four-section interface: Home, Blocklist, Recovery, and Settings
 - VPN protection start/stop control and status
-- Personal domain blocklist with validation, add, and remove actions
+- Personal domain blocklist with validation, add, remove, and bulk import from text/hosts files
 - Local recovery checklist and urge-support dialog
 - Local-only preferences for custom domains and the recovery checkbox
-- GitHub Actions workflow to build and upload a debug APK
+- DNS forwarding retries two public resolvers and returns SERVFAIL if both are unavailable (rather than falsely returning NXDOMAIN for all sites)\n- GitHub Actions workflow to build and upload a debug APK
 
 ## Important limitations
-This is an early test build, not a finished or guaranteed pornography blocker. The built-in domain list is intentionally small and is not a complete adult-domain database. DNS filtering can be bypassed by apps using their own encrypted DNS, another VPN, a proxy, or hard-coded IP addresses. The DNS packet implementation is a prototype and must be tested on multiple Android devices and networks. This version does not inspect webpage images, screenshots, or videos; AI content detection, app blocking, uninstall protection, accountability features, and a production-grade allowlist are not implemented. Do not rely on it as your only protection.
+This is an early test build, not a finished or guaranteed pornography blocker. The built-in domain list is intentionally small and is not a complete adult-domain database. Importing a blocklist is a manual user action; use a trusted source and check its license. DNS filtering can be bypassed by apps using their own encrypted DNS, another VPN, a proxy, or hard-coded IP addresses. The DNS packet implementation is a prototype and must be tested on multiple Android devices and networks. It currently handles IPv4 DNS over UDP only; IPv6, DNS-over-HTTPS/TLS, other VPNs, proxies, and hard-coded IP access can bypass or limit filtering. This version does not inspect webpage images, screenshots, or videos; AI content detection, app blocking, uninstall protection, accountability features, automatic feed updates, and a production-grade allowlist are not implemented. Do not rely on it as your only protection.
 
 ## Build using only an Android phone
 1. Create a GitHub repository named `PureGuard`.
@@ -29,7 +29,7 @@ This is an early test build, not a finished or guaranteed pornography blocker. T
 - GitHub Actions enabled
 - Phone browser and file manager
 
-No laptop or Android Studio installation is required. GitHub Actions builds the APK in the cloud.
+No laptop or Android Studio installation is required. GitHub Actions builds the APK in the cloud. Upload the extracted project contents to your repository root, not the ZIP file itself.
 
 ## Build configuration
 - Package: `com.pureguard.app`
