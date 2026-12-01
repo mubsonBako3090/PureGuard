@@ -5,26 +5,52 @@ import android.content.Context
 object DomainStore {
     private const val PREFS = "pureguard_preferences"
     private const val KEY_DOMAINS = "custom_domains"
+
+    // Starter examples only; a maintained adult-domain feed is required for broad coverage.
     private val builtIn = setOf(
         "exampleadult.invalid", "pornhub.com", "xvideos.com", "xnxx.com", "xhamster.com",
         "redtube.com", "youporn.com", "tube8.com", "brazzers.com", "onlyfans.com"
     )
 
-    fun all(context: Context): Set<String> {
-        val custom = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun custom(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getStringSet(KEY_DOMAINS, emptySet())?.toSet().orEmpty()
-        return builtIn + custom
-    }
+
+    fun all(context: Context): Set<String> = builtIn + custom(context)
+
+    fun normalize(raw: String): String = raw.trim().lowercase()
+        .removePrefix("https://").removePrefix("http://")
+        .substringBefore('/').substringBefore('?').substringBefore('#')
+        .removePrefix("www.").trim('.')
 
     fun add(context: Context, domain: String) {
+        val normalized = normalize(domain)
+        if (!isValidDomain(normalized)) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val current = prefs.getStringSet(KEY_DOMAINS, emptySet())?.toMutableSet() ?: mutableSetOf()
-        current.add(domain.trim().lowercase().trim('.'))
+        current.add(normalized)
         prefs.edit().putStringSet(KEY_DOMAINS, current).apply()
     }
 
+    fun remove(context: Context, domain: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val current = prefs.getStringSet(KEY_DOMAINS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        current.remove(normalize(domain))
+        prefs.edit().putStringSet(KEY_DOMAINS, current).apply()
+    }
+
+    fun isValidDomain(domain: String): Boolean {
+        if (domain.length !in 3..253 || !domain.contains('.')) return false
+        if (domain.any { it.isWhitespace() || it == '/' || it == ':' }) return false
+        return domain.split('.').all { label ->
+            label.isNotEmpty() && label.length <= 63 &&
+                label.first().isLetterOrDigit() && label.last().isLetterOrDigit() &&
+                label.all { it.isLetterOrDigit() || it == '-' }
+        }
+    }
+
     fun isBlocked(context: Context, host: String): Boolean {
-        val normalized = host.trim('.').lowercase()
+        val normalized = normalize(host)
         return all(context).any { normalized == it || normalized.endsWith(".$it") }
     }
 }

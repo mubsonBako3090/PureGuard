@@ -10,17 +10,40 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 
 private val Orange = Color(0xFFF97316)
 private val Cream = Color(0xFFFFF7ED)
+private val Ink = Color(0xFF431407)
+private val Muted = Color(0xFF9A3412)
+private val Green = Color(0xFF15803D)
+
+private enum class Page { HOME, BLOCKLIST, RECOVERY, SETTINGS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,72 +54,225 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun PureGuardScreen() {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var running by remember { mutableStateOf(DnsFilterVpnService.isRunning) }
     var domain by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("DNS filtering is ready to configure.") }
+    var message by remember { mutableStateOf("Your protection settings are stored on this phone.") }
+    var page by remember { mutableStateOf(Page.HOME) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val domainSnapshot = remember(refresh) { DomainStore.all(context) }
+    val customSnapshot = remember(refresh) { DomainStore.custom(context).sorted() }
+    var completedToday by remember {
+        mutableStateOf(context.getSharedPreferences("pureguard_recovery", 0).getBoolean("today_done", false))
+    }
+    var urgeHelp by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) running = DnsFilterVpnService.isRunning
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val vpnPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             context.startForegroundService(Intent(context, DnsFilterVpnService::class.java))
             running = true
-            message = "PureGuard protection started."
-        } else message = "VPN permission was not granted."
+            message = "Protection service was requested. Check the status below after it starts."
+        } else message = "VPN permission was not granted. Protection remains off."
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = Orange, background = Cream)) {
-        Column(
-            Modifier.fillMaxSize().background(Cream).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("🛡", fontSize = 32.sp)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("PureGuard", fontSize = 28.sp, color = Color(0xFF431407))
-                    Text("Your safer digital space", color = Color(0xFF9A3412))
+    MaterialTheme(colorScheme = lightColorScheme(primary = Orange, background = Cream, surface = Color.White)) {
+        Scaffold(
+            containerColor = Cream,
+            bottomBar = {
+                NavigationBar(containerColor = Color.White) {
+                    NavigationBarItem(selected = page == Page.HOME, onClick = { page = Page.HOME }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
+                    NavigationBarItem(selected = page == Page.BLOCKLIST, onClick = { page = Page.BLOCKLIST }, icon = { Icon(Icons.Default.List, null) }, label = { Text("Blocklist") })
+                    NavigationBarItem(selected = page == Page.RECOVERY, onClick = { page = Page.RECOVERY }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("Recovery") })
+                    NavigationBarItem(selected = page == Page.SETTINGS, onClick = { page = Page.SETTINGS }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Settings") })
                 }
             }
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (running) "Protection is ON" else "Protection is OFF", fontSize = 22.sp, color = if (running) Color(0xFF15803D) else Color(0xFF9A3412))
-                    Spacer(Modifier.height(8.dp))
-                    Text("Local DNS filter", color = Color.Gray)
-                    Spacer(Modifier.height(18.dp))
-                    Button(onClick = {
-                        if (running) {
-                            context.stopService(Intent(context, DnsFilterVpnService::class.java))
-                            running = false
-                            message = "Protection stopped."
-                        } else {
-                            val prepare = VpnService.prepare(context)
-                            if (prepare == null) {
-                                context.startForegroundService(Intent(context, DnsFilterVpnService::class.java))
-                                running = true
-                            } else vpnPermission.launch(prepare)
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).background(Cream),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(48.dp).background(Orange, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Shield, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
                         }
-                    }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
-                        Text(if (running) "Turn protection off" else "Turn protection on")
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("PureGuard", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Ink)
+                            Text("Your safer digital space", color = Muted, fontSize = 14.sp)
+                        }
                     }
                 }
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Block a domain", fontSize = 20.sp, color = Color(0xFF431407))
-                    OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text("example.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = {
-                        val normalized = domain.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/').removePrefix("www.")
-                        if (normalized.contains('.') && !normalized.contains(' ')) {
-                            DomainStore.add(context, normalized)
-                            domain = ""
-                            message = "Added to your block list: $normalized"
-                        } else message = "Enter a valid domain, such as example.com"
-                    }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) { Text("Add to block list") }
-                    Text("Built-in demo blocklist plus your own domains. Use a DNS filter for domain-level blocking; this starter does not inspect page images or video.", color = Color.Gray, fontSize = 13.sp)
+                when (page) {
+                    Page.HOME -> {
+                        item {
+                            Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.size(62.dp).background(if (running) Color(0xFFE7F6EC) else Color(0xFFFFEDD5), CircleShape), contentAlignment = Alignment.Center) {
+                                        Icon(if (running) Icons.Default.CheckCircle else Icons.Default.Warning, null, tint = if (running) Green else Orange, modifier = Modifier.size(34.dp))
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(if (running) "Protection is ON" else "Protection is OFF", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = if (running) Green else Ink)
+                                    Text("DNS domain filtering", color = Color.Gray)
+                                    Spacer(Modifier.height(16.dp))
+                                    Button(onClick = {
+                                        if (running) {
+                                            context.stopService(Intent(context, DnsFilterVpnService::class.java))
+                                            running = false
+                                            message = "Protection stop was requested."
+                                        } else {
+                                            val prepare = VpnService.prepare(context)
+                                            if (prepare == null) {
+                                                context.startForegroundService(Intent(context, DnsFilterVpnService::class.java))
+                                                running = true
+                                                message = "Protection start was requested."
+                                            } else vpnPermission.launch(prepare)
+                                        }
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (running) "Turn protection off" else "Turn protection on", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Protection summary", fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp)
+                                    SummaryLine("Custom domains", customSnapshot.size.toString())
+                                    SummaryLine("Starter domains", "${domainSnapshot.size - customSnapshot.size}")
+                                    SummaryLine("Filtering method", "DNS only")
+                                    Text("This starter blocks domain requests. It does not yet detect images, videos, or sexual content inside otherwise safe apps.", color = Color.Gray, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Quick actions", fontWeight = FontWeight.Bold, color = Ink)
+                                    OutlinedButton(onClick = { page = Page.BLOCKLIST }, modifier = Modifier.fillMaxWidth()) { Text("Manage blocked websites") }
+                                    OutlinedButton(onClick = { page = Page.RECOVERY }, modifier = Modifier.fillMaxWidth()) { Text("Open urge support") }
+                                }
+                            }
+                        }
+                    }
+                    Page.BLOCKLIST -> {
+                        item { Text("Website blocklist", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                        item {
+                            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Add a website", fontWeight = FontWeight.Bold, color = Ink)
+                                    OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text("example.com") }, placeholder = { Text("Enter domain or website URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                    Button(onClick = {
+                                        val normalized = DomainStore.normalize(domain)
+                                        if (DomainStore.isValidDomain(normalized)) {
+                                            DomainStore.add(context, normalized)
+                                            domain = ""
+                                            refresh++
+                                            message = "Added to your personal blocklist."
+                                        } else message = "Enter a valid domain, such as example.com"
+                                    }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add to blocklist")
+                                    }
+                                    Text(message, color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        item { Text("Your domains (${customSnapshot.size})", fontWeight = FontWeight.Bold, color = Ink) }
+                        val customDomains = customSnapshot
+                        if (customDomains.isEmpty()) item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                                Text("No personal domains yet. Add a website above to block it.", modifier = Modifier.padding(16.dp), color = Color.Gray)
+                            }
+                        }
+                        items(customDomains, key = { it }) { host ->
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(host, modifier = Modifier.weight(1f), color = Ink)
+                                    IconButton(onClick = { DomainStore.remove(context, host); refresh++ }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Remove $host", tint = Color(0xFFB91C1C))
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Text("Starter list (${domainSnapshot.size - customSnapshot.size})", fontWeight = FontWeight.Bold, color = Ink)
+                            Text("The included list is small for demonstration. A maintained adult-domain feed will be added in a later build.", color = Color.Gray, fontSize = 12.sp)
+                        }
+                    }
+                    Page.RECOVERY -> {
+                        item { Text("Recovery support", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("One day at a time", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("Your progress is personal. A difficult moment does not erase the effort you've made.", color = Color.Gray)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(checked = completedToday, onCheckedChange = { checked ->
+                                            completedToday = checked
+                                            context.getSharedPreferences("pureguard_recovery", 0).edit().putBoolean("today_done", checked).apply()
+                                        })
+                                        Text("I completed my goal today", color = Ink)
+                                    }
+                                    Button(onClick = { urgeHelp = true }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
+                                        Text("I need help with an urge")
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Try this now", fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("1. Put your phone down for a moment.\n2. Move to a different room or a public space.\n3. Take ten slow breaths.\n4. Walk or do another activity for 10 minutes.", color = Color.Gray)
+                                }
+                            }
+                        }
+                    }
+                    Page.SETTINGS -> {
+                        item { Text("Settings & protection", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Current capabilities", fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("• Local DNS domain filtering\n• Personal domain list\n• On-device recovery checklist", color = Color.Gray)
+                                    Divider()
+                                    Text("Not implemented yet", fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("AI image/video detection, app blocking, remote accountability, full adult-domain feed, and strong anti-uninstall controls are not included in this version.", color = Color.Gray)
+                                    Text("Privacy: personal domains and recovery checkbox are stored locally on this device. This version does not upload them.", color = Color.Gray, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
                 }
+                item { Text("PureGuard • early test build", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)) }
             }
-            Text(message, color = Color(0xFF7C2D12))
-            Spacer(Modifier.weight(1f))
-            Text("PureGuard MVP • v0.1.0", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
+    }
+
+    if (urgeHelp) {
+        AlertDialog(
+            onDismissRequest = { urgeHelp = false },
+            title = { Text("Pause. This urge will pass.") },
+            text = { Text("Take a slow breath, put the phone aside, and change your surroundings. Choose one small action: walk, drink water, pray or meditate, or contact someone you trust.") },
+            confirmButton = { TextButton(onClick = { urgeHelp = false }) { Text("I can take the next step") } }
+        )
+    }
+}
+
+@Composable
+private fun SummaryLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Color.Gray)
+        Text(value, color = Ink, fontWeight = FontWeight.SemiBold)
     }
 }
