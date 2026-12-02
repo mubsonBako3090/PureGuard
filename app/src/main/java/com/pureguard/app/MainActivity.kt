@@ -2,6 +2,7 @@ package com.pureguard.app
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -24,6 +25,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,7 +47,7 @@ private val Ink = Color(0xFF431407)
 private val Muted = Color(0xFF9A3412)
 private val Green = Color(0xFF15803D)
 
-private enum class Page { HOME, BLOCKLIST, RECOVERY, SETTINGS }
+private enum class Page { HOME, BLOCKLIST, RECOVERY, SCAN, SETTINGS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +71,45 @@ private fun PureGuardScreen() {
         mutableStateOf(context.getSharedPreferences("pureguard_recovery", 0).getBoolean("today_done", false))
     }
     var urgeHelp by remember { mutableStateOf(false) }
+    var scanBusy by remember { mutableStateOf(false) }
+    var scanMessage by remember { mutableStateOf("Choose an image to check it on this device.") }
+    var scanResult by remember { mutableStateOf<NsfwImageScanner.Result?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scanBusy = true
+            scanResult = null
+            scanMessage = "Scanning selected image on this phone…"
+            coroutineScope.launch {
+                try {
+                    val bitmap = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                            ?: throw IllegalStateException("Could not read the selected image")
+                    } ?: throw IllegalStateException("The selected file is not a supported image")
+                    val result = withContext(Dispatchers.Default) {
+                        val scanner = NsfwImageScanner(context.applicationContext)
+                        try { scanner.scan(bitmap) } finally { scanner.close(); bitmap.recycle() }
+                    }
+                    scanResult = result
+                    scanMessage = if (result.flagged) {
+                        "Potential explicit content detected. Treat this as a warning, not a certainty."
+                    } else {
+                        "No strong explicit-content signal was detected. This does not guarantee the image is safe."
+                    }
+                } catch (e: Exception) {
+                    scanMessage = if (e.message?.contains("moderation/nsfw.tflite") == true ||
+                        e is java.io.FileNotFoundException) {
+                        "AI model is missing. Build with the GitHub Actions workflow so it can download the model."
+                    } else {
+                        "Scan failed: ${e.message ?: "unknown error"}"
+                    }
+                } finally {
+                    scanBusy = false
+                }
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -107,6 +150,7 @@ private fun PureGuardScreen() {
                     NavigationBarItem(selected = page == Page.HOME, onClick = { page = Page.HOME }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
                     NavigationBarItem(selected = page == Page.BLOCKLIST, onClick = { page = Page.BLOCKLIST }, icon = { Icon(Icons.Default.List, null) }, label = { Text("Blocklist") })
                     NavigationBarItem(selected = page == Page.RECOVERY, onClick = { page = Page.RECOVERY }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("Recovery") })
+                    NavigationBarItem(selected = page == Page.SCAN, onClick = { page = Page.SCAN }, icon = { Icon(Icons.Default.Shield, null) }, label = { Text("AI Scan") })
                     NavigationBarItem(selected = page == Page.SETTINGS, onClick = { page = Page.SETTINGS }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Settings") })
                 }
             }
@@ -260,6 +304,42 @@ private fun PureGuardScreen() {
                             }
                         }
                     }
+                    Page.SCAN -> {
+                        item { Text("AI image scan", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink) }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(22.dp)) {
+                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text("Check an image", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("Select one image. PureGuard analyzes it locally and does not upload it. The scan does not monitor other apps or your gallery.", color = Color.Gray)
+                                    Button(
+                                        onClick = { imagePicker.launch("image/*") },
+                                        enabled = !scanBusy,
+                                        colors = ButtonDefaults.buttonColors(containerColor = Orange),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(if (scanBusy) "Scanning…" else "Choose image to scan")
+                                    }
+                                    if (scanBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Orange)
+                                    Text(scanMessage, color = if (scanResult?.flagged == true) Color(0xFFB91C1C) else Muted)
+                                    scanResult?.let { result ->
+                                        Divider()
+                                        Text(if (result.flagged) "Potential explicit content" else "No strong explicit signal", fontWeight = FontWeight.Bold, color = Ink)
+                                        SummaryLine("Explicit score", "${(result.explicitScore.coerceIn(0f, 1f) * 100).toInt()}%")
+                                        SummaryLine("Highest class", result.strongestClass)
+                                        Text("Threshold: 70% combined hentai + porn + sexy scores. Scores can be wrong; use caution and don't rely on this as a complete filter.", color = Color.Gray, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("AI scan limitations", fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("This is a user-triggered image check only. It does not scan video, inspect every app, or detect all explicit content. A false positive or missed image is possible.", color = Color.Gray, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
                     Page.SETTINGS -> {
                         item { Text("Settings & protection", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink) }
                         item {
@@ -269,7 +349,7 @@ private fun PureGuardScreen() {
                                     Text("• Local DNS domain filtering\n• Personal domain list\n• On-device recovery checklist", color = Color.Gray)
                                     Divider()
                                     Text("Not implemented yet", fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("AI image/video detection, app blocking, remote accountability, full adult-domain feed, and strong anti-uninstall controls are not included in this version.", color = Color.Gray)
+                                    Text("Automatic screen/video detection, app blocking, remote accountability, a maintained adult-domain feed, and strong anti-uninstall controls are not included in this version. AI image scan is user-triggered.", color = Color.Gray)
                                     Text("Privacy: personal domains and recovery checkbox are stored locally on this device. This version does not upload them.", color = Color.Gray, fontSize = 12.sp)
                                 }
                             }
