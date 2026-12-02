@@ -43,3 +43,21 @@ No laptop or Android Studio installation is required. GitHub Actions builds the 
 - If the APK fails to install, extract it first and allow installs from the app used to open it.
 - If protection does not start, check VPN permission and disable any other VPN. Android usually allows only one active VPN at a time.
 - This debug APK is for testing, not public release. A production release needs a signing key, privacy disclosures, robust filtering, testing, and security review.
+
+
+## v0.4.0 — AI image scan prototype
+
+- Adds a user-triggered AI image scan screen.
+- Scans only the image selected through Android's system picker.
+- Inference runs on-device; the selected image is not uploaded for classification.
+- Uses a five-class MobileNetV2 NSFW model (`drawings`, `hentai`, `neutral`, `porn`, `sexy`).
+- GitHub Actions downloads the model asset before building the APK. The model is not included in this source ZIP; build through the included Actions workflow to package it.
+- The scan flags when `hentai + porn + sexy >= 0.70`. This is a starter threshold and may need testing/tuning.
+
+### Model attribution and license
+
+The model is based on GantMan's `nsfw_model` MobileNetV2. The model redistribution notice in the upstream Knit project identifies the model as MIT-licensed; check the model's current upstream license and attribution before distributing PureGuard publicly or commercially. Model details: https://github.com/GantMan/nsfw_model and https://github.com/getknit/knit/blob/main/app/src/main/assets/moderation/README.md
+
+### AI scan limitations
+
+The scan is manual and image-only. It does not monitor other apps, scan videos, or block content system-wide. It can miss explicit content and can flag safe images. It is an additional warning layer, not a guarantee.
