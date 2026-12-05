@@ -7,7 +7,7 @@ import java.nio.ByteOrder
 import org.tensorflow.lite.Interpreter
 
 /**
- * Runs the bundled five-class NSFW classifier locally.
+ * Runs the five-class NSFW classifier locally from app/src/main/assets/moderation/nsfw.tflite.
  * Expected model input: [1, 224, 224, 3] float32 RGB in [0,1].
  * Expected output: [1, 5] in drawings, hentai, neutral, porn, sexy order.
  */
