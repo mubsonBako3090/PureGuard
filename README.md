@@ -56,3 +56,14 @@ This is an early test build, not a finished or guaranteed pornography blocker. T
 - If the APK fails to install, extract it first and allow installs from the app used to open it.
 - If protection does not start, check VPN permission and disable any other VPN. Android usually allows only one active VPN at a time.
 - This debug APK is for testing, not public release. A production release needs a persistent signing key, privacy disclosures, robust filtering, testing, and security review.
+
+
+## v0.5.0 — Advanced web protection
+
+- Adds an in-app HTTPS updater for The Block List Project adult-domain list (`https://blocklistproject.github.io/Lists/porn.txt`).
+- Validates downloaded list size and parsed domain count before replacing the saved feed; failed updates keep the previous feed.
+- Stores the downloaded feed separately from personal domains.
+- Counts blocked DNS requests while the VPN service is running.
+- Keeps AI image scanning user-triggered and on-device.
+
+The external list is community-maintained, may contain false positives, and is not exhaustive. Attribution: The Block List Project; see its repository for the GPL-3.0 license and source terms. DNS filtering is domain-level only and does not block every app, encrypted DNS, IPv6, direct-IP access, or content hosted on shared domains without collateral risk. SafeSearch is not forcibly enforced by this release; enable it separately in each supported search engine.
