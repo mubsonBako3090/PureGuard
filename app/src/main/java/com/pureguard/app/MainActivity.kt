@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.Warning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,6 +74,11 @@ private fun PureGuardScreen() {
     }
     var urgeHelp by remember { mutableStateOf(false) }
     var scanBusy by remember { mutableStateOf(false) }
+    var feedBusy by remember { mutableStateOf(false) }
+    var feedMessage by remember { mutableStateOf("Adult-domain feed has not been updated yet.") }
+    var feedCount by remember { mutableIntStateOf(DomainStore.feed(context).size) }
+    var feedUpdated by remember { mutableLongStateOf(context.getSharedPreferences("pureguard_preferences", 0).getLong("feed_updated_at", 0L)) }
+    var blockedTotal by remember { mutableLongStateOf(context.getSharedPreferences("pureguard_stats", 0).getLong("blocked_total", 0L)) }
     var scanMessage by remember { mutableStateOf("Choose an image to check it on this device.") }
     var scanResult by remember { mutableStateOf<NsfwImageScanner.Result?>(null) }
     val coroutineScope = rememberCoroutineScope()
@@ -175,6 +182,18 @@ private fun PureGuardScreen() {
                 when (page) {
                     Page.HOME -> {
                         item {
+                            val stats = context.getSharedPreferences("pureguard_stats", 0)
+                            val currentBlockedTotal = stats.getLong("blocked_total", 0L)
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Protection activity", fontWeight = FontWeight.Bold, color = Ink)
+                                    SummaryLine("Blocked DNS requests", currentBlockedTotal.toString())
+                                    SummaryLine("Adult feed domains", DomainStore.feed(context).size.toString())
+                                    Text("Counts DNS requests blocked while PureGuard VPN is active; they are not unique websites or proof that every app is covered.", color = Color.Gray, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                        item {
                             Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Box(Modifier.size(62.dp).background(if (running) Color(0xFFE7F6EC) else Color(0xFFFFEDD5), CircleShape), contentAlignment = Alignment.Center) {
@@ -250,6 +269,32 @@ private fun PureGuardScreen() {
                                     }
                                     Text("Import accepts one domain per line or hosts-file rows such as 0.0.0.0 example.com. Entries are stored locally.", color = Color.Gray, fontSize = 12.sp)
                                     Text(message, color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Text("Automatic adult-domain updates", fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("Download a community-maintained adult-domain list from The Block List Project. The list may contain mistakes and is not exhaustive.", color = Color.Gray, fontSize = 12.sp)
+                                    Button(onClick = {
+                                        feedBusy = true; feedMessage = "Downloading and checking the latest list…"
+                                        coroutineScope.launch {
+                                            try {
+                                                val count = withContext(Dispatchers.IO) { DomainFeedUpdater.update(context) }
+                                                feedCount = count; feedUpdated = System.currentTimeMillis()
+                                                context.getSharedPreferences("pureguard_preferences", 0).edit().putLong("feed_updated_at", feedUpdated).apply()
+                                                refresh++; feedMessage = "Updated successfully: $count domains are now in the feed."
+                                            } catch (e: Exception) { feedMessage = "Update failed: ${e.message ?: "check your internet connection"}. Your previous list was kept." }
+                                            finally { feedBusy = false }
+                                        }
+                                    }, enabled = !feedBusy, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (feedBusy) "Updating…" else "Update adult blocklist")
+                                    }
+                                    if (feedBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Orange)
+                                    Text("Saved feed: $feedCount domains", color = Ink, fontWeight = FontWeight.SemiBold)
+                                    Text(feedMessage, color = Muted, fontSize = 12.sp)
+                                    Text("Source: Block List Project • GPL-3.0. DNS domain lists can overblock shared domains and cannot stop all bypass methods.", color = Color.Gray, fontSize = 11.sp)
                                 }
                             }
                         }
@@ -346,10 +391,10 @@ private fun PureGuardScreen() {
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Current capabilities", fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("• Local DNS domain filtering\n• Personal domain list\n• On-device recovery checklist", color = Color.Gray)
+                                    Text("• Local DNS domain filtering\n• Personal and downloadable adult-domain lists\n• Blocked DNS request counter\n• On-device recovery checklist", color = Color.Gray)
                                     Divider()
                                     Text("Not implemented yet", fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("Automatic screen/video detection, app blocking, remote accountability, a maintained adult-domain feed, and strong anti-uninstall controls are not included in this version. AI image scan is user-triggered.", color = Color.Gray)
+                                    Text("Automatic screen/video detection, app-level blocking, remote accountability, and strong anti-uninstall controls are not included. AI image scan is user-triggered. SafeSearch must be enabled separately in each supported search engine.", color = Color.Gray)
                                     Text("Privacy: personal domains and recovery checkbox are stored locally on this device. This version does not upload them.", color = Color.Gray, fontSize = 12.sp)
                                 }
                             }

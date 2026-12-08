@@ -51,6 +51,7 @@ class DnsFilterVpnService : VpnService() {
                     val parsed = parseDnsIpv4(packet) ?: continue
                     val domain = readQuestionName(parsed.dns, parsed.dnsLength) ?: continue
                     val response = if (DomainStore.isBlocked(this, domain)) {
+                        recordBlocked(domain)
                         makeDnsResponse(parsed.dns, parsed.dnsLength, blocked = true)
                     } else {
                         forwardDns(parsed.dns, parsed.dnsLength)
@@ -67,6 +68,13 @@ class DnsFilterVpnService : VpnService() {
                 tunnel = null
             }
         }
+    }
+
+
+    private fun recordBlocked(domain: String) {
+        val prefs = getSharedPreferences("pureguard_stats", MODE_PRIVATE)
+        prefs.edit().putLong("blocked_total", prefs.getLong("blocked_total", 0L) + 1L)
+            .putString("last_blocked_domain", domain).putLong("last_blocked_at", System.currentTimeMillis()).apply()
     }
 
     private fun forwardDns(query: ByteArray, length: Int): ByteArray {

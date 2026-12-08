@@ -5,6 +5,7 @@ import android.content.Context
 object DomainStore {
     private const val PREFS = "pureguard_preferences"
     private const val KEY_DOMAINS = "custom_domains"
+    private const val KEY_FEED = "adult_feed_domains"
 
     // Starter examples only; a maintained adult-domain feed is required for broad coverage.
     private val builtIn = setOf(
@@ -16,7 +17,15 @@ object DomainStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getStringSet(KEY_DOMAINS, emptySet())?.toSet().orEmpty()
 
-    fun all(context: Context): Set<String> = builtIn + custom(context)
+    fun feed(context: Context): Set<String> = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getStringSet(KEY_FEED, emptySet())?.toSet().orEmpty()
+
+    fun replaceFeed(context: Context, domains: Set<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet(KEY_FEED, domains.toSet()).apply()
+    }
+
+    fun all(context: Context): Set<String> = builtIn + custom(context) + feed(context)
 
     fun normalize(raw: String): String = raw.trim().lowercase()
         .removePrefix("https://").removePrefix("http://")
