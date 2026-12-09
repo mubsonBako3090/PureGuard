@@ -67,3 +67,16 @@ This is an early test build, not a finished or guaranteed pornography blocker. T
 - Keeps AI image scanning user-triggered and on-device.
 
 The external list is community-maintained, may contain false positives, and is not exhaustive. Attribution: The Block List Project; see its repository for the GPL-3.0 license and source terms. DNS filtering is domain-level only and does not block every app, encrypted DNS, IPv6, direct-IP access, or content hosted on shared domains without collateral risk. SafeSearch is not forcibly enforced by this release; enable it separately in each supported search engine.
+
+## v0.6.0 — App-level protection (early test)
+
+- Adds an optional Android Accessibility Service that detects foreground app changes.
+- Lets the user select installed launchable apps to restrict from the Settings screen.
+- Displays a full-screen PureGuard pause screen when a selected app is opened.
+- The service does not retrieve window content and does not read messages, passwords, typed text, or screen contents.
+- The user must enable **PureGuard app protection** manually in Android Accessibility settings. The user can disable it there at any time.
+- Selected package names are stored locally in SharedPreferences.
+
+### Important limitations
+
+This feature restricts opening selected apps; it does not inspect explicit content inside an app, scan videos, or guarantee that every route into an app is blocked. Android or device-manufacturer behavior may affect accessibility overlays. It can be bypassed by disabling the Accessibility Service or changing the selected-app list. This is an early test feature, not tamper-proof parental control.
