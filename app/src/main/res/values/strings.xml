@@ -1,0 +1,3 @@
+<resources>
+    <string name="app_guard_accessibility_description">Detects when an app you selected is opened so PureGuard can show a blocking screen. It does not read screen content, messages, or passwords.</string>
+</resources>
