@@ -20,8 +20,11 @@ class AppGuardAccessibilityService : AccessibilityService() {
         val packageName = event?.packageName?.toString() ?: return
         val shouldBlock = packageName != applicationContext.packageName &&
             AppProtectionStore.isSelected(this, packageName)
+
         if (shouldBlock) {
-            if (blockedPackage != packageName || overlay == null) showBlockScreen(packageName)
+            if (blockedPackage != packageName || overlay == null) {
+                showBlockScreen(packageName)
+            }
         } else {
             blockedPackage = null
             removeBlockScreen()
@@ -44,6 +47,7 @@ class AppGuardAccessibilityService : AccessibilityService() {
         val background = GradientDrawable().apply {
             setColor(Color.rgb(255, 247, 237))
         }
+
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -52,6 +56,7 @@ class AppGuardAccessibilityService : AccessibilityService() {
             isClickable = true
             isFocusable = true
         }
+
         val title = TextView(this).apply {
             text = "Pause with PureGuard"
             textSize = 27f
@@ -59,6 +64,7 @@ class AppGuardAccessibilityService : AccessibilityService() {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
+
         val message = TextView(this).apply {
             text = "You chose to restrict this app. Take a moment and choose something that supports your goals."
             textSize = 17f
@@ -66,10 +72,14 @@ class AppGuardAccessibilityService : AccessibilityService() {
             gravity = Gravity.CENTER
             setPadding(0, 20, 0, 28)
         }
+
         val back = Button(this).apply {
             text = "Leave this app"
-            setOnClickListener { performGlobalAction(GLOBAL_ACTION_BACK) }
+            setOnClickListener {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
         }
+
         panel.addView(title, LinearLayout.LayoutParams(-1, -2))
         panel.addView(message, LinearLayout.LayoutParams(-1, -2))
         panel.addView(back, LinearLayout.LayoutParams(-1, -2))
@@ -81,10 +91,12 @@ class AppGuardAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             android.graphics.PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.CENTER }
+        ).apply {
+            gravity = Gravity.CENTER
+        }
 
         try {
-            windowManager.addView(panel, params)
+            getSystemService(WindowManager::class.java).addView(panel, params)
             overlay = panel
         } catch (_: Exception) {
             overlay = null
@@ -93,7 +105,12 @@ class AppGuardAccessibilityService : AccessibilityService() {
 
     private fun removeBlockScreen() {
         val current = overlay ?: return
-        try { windowManager.removeView(current) } catch (_: Exception) { }
+
+        try {
+            getSystemService(WindowManager::class.java).removeView(current)
+        } catch (_: Exception) {
+        }
+
         overlay = null
     }
 }
