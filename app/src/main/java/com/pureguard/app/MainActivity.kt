@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.VpnService
+import android.provider.Settings
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -79,6 +82,23 @@ private fun PureGuardScreen() {
     var feedCount by remember { mutableIntStateOf(DomainStore.feed(context).size) }
     var feedUpdated by remember { mutableLongStateOf(context.getSharedPreferences("pureguard_preferences", 0).getLong("feed_updated_at", 0L)) }
     var blockedTotal by remember { mutableLongStateOf(context.getSharedPreferences("pureguard_stats", 0).getLong("blocked_total", 0L)) }
+    var selectedApps by remember { mutableStateOf(AppProtectionStore.selected(context)) }
+    val launchableApps = remember {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        @Suppress("DEPRECATION")
+        context.packageManager.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
+            .mapNotNull { info ->
+                val appInfo = info.activityInfo?.applicationInfo ?: return@mapNotNull null
+                val packageName = appInfo.packageName
+                if (packageName == context.packageName) null
+                else packageName to info.loadLabel(context.packageManager).toString()
+            }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+    }
+    val accessibilityComponent = remember { ComponentName(context, AppGuardAccessibilityService::class.java).flattenToString() }
+    val accessibilityEnabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        ?.split(':')?.any { it.equals(accessibilityComponent, ignoreCase = true) } == true
     var scanMessage by remember { mutableStateOf("Choose an image to check it on this device.") }
     var scanResult by remember { mutableStateOf<NsfwImageScanner.Result?>(null) }
     val coroutineScope = rememberCoroutineScope()
@@ -391,11 +411,28 @@ private fun PureGuardScreen() {
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Current capabilities", fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("• Local DNS domain filtering\n• Personal and downloadable adult-domain lists\n• Blocked DNS request counter\n• On-device recovery checklist", color = Color.Gray)
+                                    Text("• Local DNS domain filtering\n• Personal and downloadable adult-domain lists\n• Blocked DNS request counter\n• On-device recovery checklist\n• User-selected app blocking", color = Color.Gray)
                                     Divider()
-                                    Text("Not implemented yet", fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("Automatic screen/video detection, app-level blocking, remote accountability, and strong anti-uninstall controls are not included. AI image scan is user-triggered. SafeSearch must be enabled separately in each supported search engine.", color = Color.Gray)
-                                    Text("Privacy: personal domains and recovery checkbox are stored locally on this device. This version does not upload them.", color = Color.Gray, fontSize = 12.sp)
+                                    Text("App-level protection", fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp)
+                                    Text(if (accessibilityEnabled) "Accessibility permission: enabled" else "Accessibility permission: not enabled", color = if (accessibilityEnabled) Green else Muted, fontWeight = FontWeight.SemiBold)
+                                    Text("Choose apps below. When a selected app opens, PureGuard displays a blocking screen. Enable the service in Android Accessibility settings to activate this feature.", color = Color.Gray, fontSize = 12.sp)
+                                    Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
+                                        Text("Open Accessibility settings")
+                                    }
+                                    Text("Apps to restrict (${selectedApps.size} selected)", fontWeight = FontWeight.SemiBold, color = Ink)
+                                    launchableApps.forEach { (packageName, label) ->
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                            Checkbox(checked = packageName in selectedApps, onCheckedChange = { checked ->
+                                                AppProtectionStore.setSelected(context, packageName, checked)
+                                                selectedApps = AppProtectionStore.selected(context)
+                                            })
+                                            Text(label, color = Ink, modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                    Divider()
+                                    Text("Privacy and limits", fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("PureGuard checks foreground app names only. It does not read messages, passwords, or screen content. This is an app-use restriction, not AI content scanning inside apps. A user who disables the Accessibility Service can turn this protection off. AI image scan remains user-triggered; SafeSearch must be enabled separately.", color = Color.Gray, fontSize = 12.sp)
+                                    Text("Your selected app list, personal domains, and recovery checkbox are stored locally on this device. They are not uploaded by this version.", color = Color.Gray, fontSize = 12.sp)
                                 }
                             }
                         }
