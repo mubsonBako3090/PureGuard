@@ -1,5 +1,6 @@
 package com.pureguard.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -8,6 +9,7 @@ import android.provider.Settings
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,9 +75,25 @@ private fun PureGuardScreen() {
     val domainSnapshot = remember(refresh) { DomainStore.all(context) }
     val customSnapshot = remember(refresh) { DomainStore.custom(context).sorted() }
     var completedToday by remember {
-        mutableStateOf(context.getSharedPreferences("pureguard_recovery", 0).getBoolean("today_done", false))
+        mutableStateOf(RecoveryStore.isTodayComplete(context))
     }
     var urgeHelp by remember { mutableStateOf(false) }
+    var recoveryRefresh by remember { mutableIntStateOf(0) }
+    val recoveryStreak = remember(recoveryRefresh) { RecoveryStore.currentStreak(context) }
+    val completedDaysCount = remember(recoveryRefresh) { RecoveryStore.totalCompleted(context) }
+    var remindersEnabled by remember { mutableStateOf(RecoveryReminderStore.isEnabled(context)) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            RecoveryReminderStore.setEnabled(context, true)
+            remindersEnabled = true
+            message = "Daily recovery reminders enabled."
+        } else {
+            remindersEnabled = false
+            message = "Notification permission was not granted. Reminders remain off."
+        }
+    }
     var scanBusy by remember { mutableStateOf(false) }
     var feedBusy by remember { mutableStateOf(false) }
     var feedMessage by remember { mutableStateOf("Adult-domain feed has not been updated yet.") }
@@ -347,12 +365,36 @@ private fun PureGuardScreen() {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("One day at a time", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Ink)
                                     Text("Your progress is personal. A difficult moment does not erase the effort you've made.", color = Color.Gray)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        RecoveryMetric("Current streak", "${recoveryStreak} days", Modifier.weight(1f))
+                                        RecoveryMetric("Completed days", completedDaysCount.toString(), Modifier.weight(1f))
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(checked = completedToday, onCheckedChange = { checked ->
+                                            RecoveryStore.setTodayComplete(context, checked)
                                             completedToday = checked
-                                            context.getSharedPreferences("pureguard_recovery", 0).edit().putBoolean("today_done", checked).apply()
+                                            recoveryRefresh++
                                         })
                                         Text("I completed my goal today", color = Ink)
+                                    }
+                                    Text("A streak counts consecutive calendar days you mark as completed. You can correct today's check-in at any time.", color = Color.Gray, fontSize = 12.sp)
+                                    Divider()
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(checked = remindersEnabled, onCheckedChange = { enabled ->
+                                            if (!enabled) {
+                                                RecoveryReminderStore.setEnabled(context, false)
+                                                remindersEnabled = false
+                                            } else if (Build.VERSION.SDK_INT >= 33) {
+                                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                RecoveryReminderStore.setEnabled(context, true)
+                                                remindersEnabled = true
+                                            }
+                                        })
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Daily recovery reminder", color = Ink, fontWeight = FontWeight.SemiBold)
+                                            Text("A gentle notification approximately every 24 hours. Android controls the exact delivery time.", color = Color.Gray, fontSize = 12.sp)
+                                        }
                                     }
                                     Button(onClick = { urgeHelp = true }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
                                         Text("I need help with an urge")
@@ -411,7 +453,7 @@ private fun PureGuardScreen() {
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Current capabilities", fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("• Local DNS domain filtering\n• Personal and downloadable adult-domain lists\n• Blocked DNS request counter\n• On-device recovery checklist\n• User-selected app blocking", color = Color.Gray)
+                                    Text("• Local DNS domain filtering\n• Personal and downloadable adult-domain lists\n• Blocked DNS request counter\n• Recovery streak and completed-day history\n• Optional daily recovery reminders\n• User-selected app blocking", color = Color.Gray)
                                     Divider()
                                     Text("App-level protection", fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp)
                                     Text(if (accessibilityEnabled) "Accessibility permission: enabled" else "Accessibility permission: not enabled", color = if (accessibilityEnabled) Green else Muted, fontWeight = FontWeight.SemiBold)
@@ -432,7 +474,7 @@ private fun PureGuardScreen() {
                                     Divider()
                                     Text("Privacy and limits", fontWeight = FontWeight.Bold, color = Ink)
                                     Text("PureGuard checks foreground app names only. It does not read messages, passwords, or screen content. This is an app-use restriction, not AI content scanning inside apps. A user who disables the Accessibility Service can turn this protection off. AI image scan remains user-triggered; SafeSearch must be enabled separately.", color = Color.Gray, fontSize = 12.sp)
-                                    Text("Your selected app list, personal domains, and recovery checkbox are stored locally on this device. They are not uploaded by this version.", color = Color.Gray, fontSize = 12.sp)
+                                    Text("Your selected app list, personal domains, recovery check-ins, and reminder preference are stored locally on this device. They are not uploaded by this version.", color = Color.Gray, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -450,6 +492,16 @@ private fun PureGuardScreen() {
             text = { Text("Take a slow breath, put the phone aside, and change your surroundings. Choose one small action: walk, drink water, pray or meditate, or contact someone you trust.") },
             confirmButton = { TextButton(onClick = { urgeHelp = false }) { Text("I can take the next step") } }
         )
+    }
+}
+
+@Composable
+private fun RecoveryMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = Cream), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(value, color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(label, color = Muted, fontSize = 12.sp)
+        }
     }
 }
 
