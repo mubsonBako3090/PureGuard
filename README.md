@@ -7,8 +7,10 @@ PureGuard is an Android Kotlin/Jetpack Compose project intended to be built from
 - VPN protection start/stop control and status
 - Personal domain blocklist with validation, add, remove, and bulk import from text/hosts files
 - Local recovery checklist and urge-support dialog
-- Local-only preferences for custom domains and the recovery checkbox
+- Local-only preferences for custom domains, dated recovery check-ins, and reminder settings
 - User-triggered, on-device image classification using a five-class NSFW model
+- Optional real-time screenshot analysis for apps selected by the user, using Android Accessibility screenshot capture
+- Automatic full-screen warning overlay when the local model flags potentially explicit visible content
 
 ## Important: how the AI model is supplied
 The source ZIP does not include the large model binary. The GitHub Actions workflow downloads the `nsfw.tflite` asset from the `getknit/knit` repository using Git LFS, checks that it is a real model file, places it in `app/src/main/assets/moderation/`, and then builds the APK. The workflow also checks that the model is present inside the finished APK. If the download or verification fails, the workflow fails rather than silently producing an APK without the model.
@@ -23,8 +25,10 @@ The upstream model documentation identifies the NSFW model as MIT-licensed and a
 
 The upstream asset repository's README describes the model format, input/output shape, class order, size, and MIT attribution. See https://github.com/getknit/knit/blob/main/app/src/main/assets/moderation/README.md.
 
-## AI scan limitations
-The scan is manual and only checks an image the user selects. It does not monitor other apps, scan videos, or block content system-wide. It can miss explicit content and can flag safe images. It is an additional warning layer, not a guarantee. The model's performance and the initial threshold still need testing on a representative set of images.
+## AI detection limitations
+The manual AI Scan page still checks an image selected by the user. The optional live feature is separate: after the user enables the Accessibility Service, turns on live AI protection, and selects apps to monitor, PureGuard requests Android screen captures in response to accessibility events and analyses them locally. Captures are processed in memory and are not uploaded or saved by this feature. The service throttles capture requests to reduce battery use.
+
+Live detection is experimental. It may miss content, flag safe content, react after content has briefly appeared, or fail when Android or an app prevents screen capture. It analyses captured screen frames, not the underlying video stream, so it is not guaranteed to inspect every video frame. Android may also limit accessibility behavior in the background or on protected screens. The overlay is a warning/blocking layer, not a tamper-proof system. Do not rely on it as the only protection.
 
 ## DNS filtering limitations
 This is an early test build, not a finished or guaranteed pornography blocker. The built-in domain list is intentionally small and is not a complete adult-domain database. Importing a blocklist is a manual user action; use a trusted source and check its license. DNS filtering can be bypassed by apps using their own encrypted DNS, another VPN, a proxy, or hard-coded IP addresses. The DNS packet implementation is a prototype and must be tested on multiple Android devices and networks. It currently handles IPv4 DNS over UDP only; IPv6, DNS-over-HTTPS/TLS, other VPNs, proxies, and hard-coded IP access can bypass or limit filtering. Do not rely on it as your only protection.
@@ -80,3 +84,29 @@ The external list is community-maintained, may contain false positives, and is n
 ### Important limitations
 
 This feature restricts opening selected apps; it does not inspect explicit content inside an app, scan videos, or guarantee that every route into an app is blocked. Android or device-manufacturer behavior may affect accessibility overlays. It can be bypassed by disabling the Accessibility Service or changing the selected-app list. This is an early test feature, not tamper-proof parental control.
+
+## v0.7.0 — Recovery and accountability
+
+- Replaces the single recovery checkbox with date-based daily check-ins.
+- Shows a consecutive-day streak and total completed check-in days.
+- Migrates the previous v0.6.0 `today_done` checkbox into today's dated history when appropriate.
+- Adds optional daily recovery notifications using Android WorkManager.
+- On Android 13 and newer, the user must grant notification permission for reminders to appear.
+- Reminders are periodic (approximately every 24 hours); Android/WorkManager controls the actual delivery time and may delay notifications to preserve battery.
+- Check-ins and reminder preferences remain on-device; no account or cloud sync is added.
+
+### Recovery feature limitations
+
+The streak is a self-reported check-in, not a clinical measure or proof of abstinence. Users can change their device date or app data, and reminders can be disabled through Android settings. This release does not make PureGuard tamper-proof or prevent uninstalling the app. The existing Android Accessibility and VPN protections remain user-controlled.
+
+
+## v0.8.0 — Experimental real-time on-device detection
+
+- Adds Android Accessibility screenshot capture capability (Android 11/API 30 and newer).
+- Lets the user enable live AI protection separately and select which installed apps to monitor.
+- Analyses captured screen images locally with the existing five-class TensorFlow Lite model.
+- Covers a screen with a PureGuard warning overlay when the model score crosses its existing 70% combined threshold.
+- Keeps the existing manual image scan, DNS filtering, and recovery features.
+- Selected apps are monitored, not automatically blocked merely for being opened.
+
+This is an experimental first implementation. Capture is event-driven and rate-limited; it is not continuous video surveillance and does not inspect every frame. Some apps/screens may disallow capture. Detection latency, false positives, missed detections, battery use, and compatibility must be tested on real devices before treating this as dependable protection. On Android 10 and older, live screenshot analysis is unavailable; the manual scanner remains available.
