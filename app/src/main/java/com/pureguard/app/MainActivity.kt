@@ -101,6 +101,7 @@ private fun PureGuardScreen() {
     var feedUpdated by remember { mutableLongStateOf(context.getSharedPreferences("pureguard_preferences", 0).getLong("feed_updated_at", 0L)) }
     var blockedTotal by remember { mutableLongStateOf(context.getSharedPreferences("pureguard_stats", 0).getLong("blocked_total", 0L)) }
     var selectedApps by remember { mutableStateOf(AppProtectionStore.selected(context)) }
+    var realTimeEnabled by remember { mutableStateOf(RealTimeProtectionStore.isEnabled(context)) }
     val launchableApps = remember {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
@@ -453,15 +454,25 @@ private fun PureGuardScreen() {
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp)) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Current capabilities", fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("• Local DNS domain filtering\n• Personal and downloadable adult-domain lists\n• Blocked DNS request counter\n• Recovery streak and completed-day history\n• Optional daily recovery reminders\n• User-selected app blocking", color = Color.Gray)
+                                    Text("• Local DNS domain filtering\n• Personal and downloadable adult-domain lists\n• Blocked DNS request counter\n• Recovery streak and completed-day history\n• Optional daily recovery reminders\n• Real-time AI screen monitoring for selected apps", color = Color.Gray)
                                     Divider()
-                                    Text("App-level protection", fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp)
+                                    Text("Real-time AI content protection", fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp)
                                     Text(if (accessibilityEnabled) "Accessibility permission: enabled" else "Accessibility permission: not enabled", color = if (accessibilityEnabled) Green else Muted, fontWeight = FontWeight.SemiBold)
-                                    Text("Choose apps below. When a selected app opens, PureGuard displays a blocking screen. Enable the service in Android Accessibility settings to activate this feature.", color = Color.Gray, fontSize = 12.sp)
+                                    Text("Choose the apps PureGuard should monitor. It captures the visible screen automatically and analyses it on this phone. It does not require manual screenshots or uploads.", color = Color.Gray, fontSize = 12.sp)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Enable live AI protection", color = Ink, fontWeight = FontWeight.SemiBold)
+                                            Text("Analyses selected apps while you use them", color = Color.Gray, fontSize = 12.sp)
+                                        }
+                                        Switch(checked = realTimeEnabled, onCheckedChange = { enabled ->
+                                            realTimeEnabled = enabled
+                                            RealTimeProtectionStore.setEnabled(context, enabled)
+                                        })
+                                    }
                                     Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, colors = ButtonDefaults.buttonColors(containerColor = Orange), modifier = Modifier.fillMaxWidth()) {
                                         Text("Open Accessibility settings")
                                     }
-                                    Text("Apps to restrict (${selectedApps.size} selected)", fontWeight = FontWeight.SemiBold, color = Ink)
+                                    Text("Apps to monitor (${selectedApps.size} selected)", fontWeight = FontWeight.SemiBold, color = Ink)
                                     launchableApps.forEach { (packageName, label) ->
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Checkbox(checked = packageName in selectedApps, onCheckedChange = { checked ->
@@ -473,7 +484,7 @@ private fun PureGuardScreen() {
                                     }
                                     Divider()
                                     Text("Privacy and limits", fontWeight = FontWeight.Bold, color = Ink)
-                                    Text("PureGuard checks foreground app names only. It does not read messages, passwords, or screen content. This is an app-use restriction, not AI content scanning inside apps. A user who disables the Accessibility Service can turn this protection off. AI image scan remains user-triggered; SafeSearch must be enabled separately.", color = Color.Gray, fontSize = 12.sp)
+                                    Text("Live protection uses Android Accessibility screenshot capture and the existing AI model on-device. Screenshots are processed in memory and are not uploaded or saved. Android or individual apps may block capture; detection can be delayed and may miss or misclassify content. This is not guaranteed protection. Disable the live switch or Accessibility Service to stop monitoring.", color = Color.Gray, fontSize = 12.sp)
                                     Text("Your selected app list, personal domains, recovery check-ins, and reminder preference are stored locally on this device. They are not uploaded by this version.", color = Color.Gray, fontSize = 12.sp)
                                 }
                             }
